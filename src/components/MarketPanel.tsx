@@ -11,7 +11,6 @@ interface Props {
   onUpdate: (g: Game) => void;
 }
 
-const WEEK = 7 * 86_400_000;
 const CONFIDENCE = { high: "fiable", medium: "indicative", low: "à prendre avec prudence" } as const;
 
 /** Cote du jeu (eBay France, ou estimation d'après les prix Dealabs) selon son état et son édition, et prix personnels. */
@@ -72,12 +71,13 @@ export function MarketPanel({ game, onUpdate }: Props) {
     }
   }
 
-  // Estimation automatique à l'ouverture si la cote n'existe pas ou date de plus d'une semaine.
+  // Estimation automatique à l'ouverture.
   useEffect(() => {
     if (auto.current === game.id) return;
     auto.current = game.id;
     setResult(null);
-    if (!isDemo && (!game.value_at || Date.now() - new Date(game.value_at).getTime() > WEEK)) void run();
+    // À chaque ouverture : cote à jour et comparatif des éditions (une recherche eBay).
+    if (!isDemo) void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.id]);
 
@@ -134,6 +134,9 @@ export function MarketPanel({ game, onUpdate }: Props) {
         ) : (
           <p className="muted small">Pas encore estimé.</p>
         )}
+        {!busy && result?.editions && result.source === "ebay" && (
+          <EditionTable editions={result.editions} condition={cond} edition={game.edition} />
+        )}
         {!notConfigured && (
           <button className="btn" onClick={() => void run()} disabled={busy}>
             {game.value_at ? "Actualiser l'estimation" : "Estimer la valeur"}
@@ -187,5 +190,54 @@ export function MarketPanel({ game, onUpdate }: Props) {
       </section>
 
     </>
+  );
+}
+
+const ROWS: Array<{ id: Condition; label: string }> = [
+  { id: "loose", label: "Disque seul" },
+  { id: "cib", label: "Complet" },
+  { id: "new", label: "Neuf" },
+];
+
+/** Cotes eBay d'occasion et neuves de l'édition classique et de l'édition collector, côte à côte. */
+function EditionTable({ editions, condition, edition }: { editions: NonNullable<MarketResult["editions"]>; condition: Condition; edition: Edition }) {
+  const cols: Array<{ id: Edition; label: string; data: Record<Condition, { value: number; n: number } | null> | null }> = [
+    { id: "standard", label: "Classique", data: editions.standard },
+    { id: "collector", label: "Collector", data: editions.collector },
+  ];
+  return (
+    <div className="edition-table-wrap">
+      <table className="edition-table">
+        <caption className="small muted">Cotes eBay France par édition</caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="sr-only">État</span>
+            </th>
+            {cols.map((c) => (
+              <th key={c.id} scope="col" className={c.id === edition ? "mine" : undefined}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ROWS.map((r) => (
+            <tr key={r.id}>
+              <th scope="row">{r.label}</th>
+              {cols.map((c) => {
+                const e = c.data?.[r.id] ?? null;
+                const mine = c.id === edition && r.id === condition;
+                return (
+                  <td key={c.id} className={mine ? "mine" : undefined} title={e ? `${e.n} annonces` : undefined}>
+                    {e ? euros(e.value) : c.data ? "—" : "pas d'annonce"}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

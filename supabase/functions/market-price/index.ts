@@ -49,7 +49,7 @@ async function underQuota(supabase: ReturnType<typeof createClient>, fn: string)
 
 import { bestOffers, collectorExists, estimate, fromEbay, matches, type Condition, type Edition, type Listing, type Platform } from "./market.ts";
 
-import { LABEL as PLATFORM_LABEL } from "../_shared/platforms.ts";
+import { SEARCH_LABEL as PLATFORM_LABEL } from "../_shared/platforms.ts";
 const EBAY = "https://api.ebay.com";
 
 let token: { value: string; expires: number } | null = null;
@@ -120,12 +120,17 @@ Deno.serve(async (req) => {
     const all = await search(`${title} ${PLATFORM_LABEL[platform]}`);
     const mine = all.filter((l) => matches(l, title, platform, edition));
     const est = estimate(mine, condition);
+    // Les deux éditions côte à côte (classique et collector), pour comparer.
+    const std = edition === "standard" ? mine : all.filter((l) => matches(l, title, platform, "standard"));
+    const col = edition === "collector" ? mine : all.filter((l) => matches(l, title, platform, "collector"));
+    const three = (ls: Listing[]) => ({ new: estimate(ls, "new"), cib: estimate(ls, "cib"), loose: estimate(ls, "loose") });
 
     const pick = (l: Listing) => ({ title: l.title, price: l.price, shipping: l.shipping, url: l.url, seller: l.seller, feedback: l.sellerFeedback, image: l.image });
     return json(req, {
       estimate: est,
       // Les trois cotes (pour acheter : neuf, complet d'occasion, disque seul).
-      estimates: { new: estimate(mine, "new"), cib: estimate(mine, "cib"), loose: estimate(mine, "loose") },
+      estimates: three(mine),
+      editions: { standard: three(std), collector: col.length >= 2 ? three(col) : null },
       condition,
       edition,
       collector_exists: edition === "collector" || collectorExists(all, title, platform),

@@ -19,7 +19,10 @@ export function CollectionValue({ games, onUpdated }: Props) {
   const stop = useRef(false);
   const v = collectionValue(games);
   // Jeux sans cote récente, hors ceux dont la cote est saisie à la main.
-  const todo = isDemo ? [] : games.filter((g) => g.manual_value == null && (!g.value_at || Date.now() - new Date(g.value_at).getTime() > WEEK));
+  // Les estimations Dealabs provisoires sont refaites aussi : la cote eBay les remplace.
+  const todo = isDemo
+    ? []
+    : games.filter((g) => g.manual_value == null && (!g.value_at || g.value_source === "dealabs" || Date.now() - new Date(g.value_at).getTime() > WEEK));
 
   async function run() {
     stop.current = false;

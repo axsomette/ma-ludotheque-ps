@@ -12,6 +12,9 @@ export const LABEL: Record<Platform, string> = {
   ps5: "PS5", ps4: "PS4", ps3: "PS3", switch2: "Switch 2", switch: "Switch", xseries: "Xbox Series", xone: "Xbox One", x360: "Xbox 360",
 };
 
+/** Mot ajouté à une recherche d'annonces : « Xbox » pour One et Series, vendues souvent ensemble (« Xbox One / Series X »). */
+export const SEARCH_LABEL: Record<Platform, string> = { ...LABEL, xone: "Xbox", xseries: "Xbox" };
+
 /** Identifiants des plateformes IGDB. */
 export const IGDB_ID: Record<Platform, number> = { ps3: 9, ps4: 48, ps5: 167, switch: 130, switch2: 508, x360: 12, xone: 49, xseries: 169 };
 

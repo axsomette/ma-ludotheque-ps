@@ -29,6 +29,8 @@ export interface MarketResult {
   estimate: Estimate | null;
   /** Les trois cotes à la fois (neuf, complet, disque seul). */
   estimates?: Record<Condition, Estimate | null>;
+  /** Les trois cotes de chaque édition (collector : null s'il n'y a pas assez d'annonces). */
+  editions?: { standard: Record<Condition, Estimate | null>; collector: Record<Condition, Estimate | null> | null };
   condition: Condition;
   edition: Edition;
   collector_exists: boolean;
@@ -66,6 +68,7 @@ async function dealsMarket(g: Pick<Game, "title" | "platform"> & Partial<Pick<Ga
   return {
     estimate: estimates[condition],
     estimates,
+    editions: { standard: estimates, collector: null },
     condition,
     edition,
     collector_exists: false,

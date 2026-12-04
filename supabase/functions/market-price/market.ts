@@ -5,7 +5,7 @@
 // (lots, consoles, boîtiers vides, codes…), les prix aberrants, puis on prend un prix « bas de marché »
 // (40e centile) plutôt que la moyenne, plus proche de ce qu'un jeu se vend vraiment.
 
-import { PLATFORM_RE, type Platform } from "../_shared/platforms.ts";
+import { PLATFORM_RE, RELATED, type Platform } from "../_shared/platforms.ts";
 export type { Platform };
 export type Condition = "loose" | "cib" | "new";
 export type Edition = "standard" | "collector";
@@ -53,8 +53,9 @@ export function words(s: string): string[] {
 
 // Annonces qui ne sont pas « le jeu seul » : lots, consoles, accessoires, boîtiers vides, codes, guides…
 const JUNK =
-  /\b(lot|lots|bundle|pack|console|manette|controller|casque|volant|pedales|pedalier|boitier vide|boite vide|jaquette seule|sans (le )?jeu|notice seule|steelbook seul|code|psn|eshop|xbox live|game pass|dlc|digital|dematerialise|cle|key|guide|soluce|artbook|figurine seule|poster|affiche|carte|pass|season|abonnement|ps plus|reparation|hs)\b/i;
-const COLLECTOR = /\b(collector|collectors|collector's|edition collector|limited|limitee|edition limitee|steelbook)\b/i;
+  /\b(lot|lots|bundle|pack|console|manette|controller|casque|volant|pedales|pedalier|boitier vide|boite vide|jaquette seule|sans (le )?jeu|notice seule|steelbook seul|code|psn|eshop|xbox live|game pass|dlc|digital|dematerialise|cle|key|guide|soluce|artbook|figurine seule|poster|affiche|carte (?:psn|cadeau|eshop|prepayee|xbox|live|nintendo)|pass|season|abonnement|ps plus|reparation|hs|runes?|level max|niveau max|boost|compte|account|service|decoration|murale|geante|sticker|autocollant|peluche|mug|oled|switch lite)\b/i;
+// Éditions premium, bien plus chères que le jeu seul : comptées avec les collectors.
+const COLLECTOR = /\b(collector|collectors|collector's|edition collector|limited|limitee|edition limitee|steelbook|deluxe)\b/i;
 const LOOSE = /\b(sans boite|sans boitier|disque seul|cd seul|loose|sans jaquette)\b/i;
 
 /** Normalise un titre d'annonce pour les expressions ci-dessus (accents retirés). */
@@ -73,16 +74,22 @@ export function matches(l: Pick<Listing, "title">, title: string, platform: Plat
   const own = new Set(words(title));
   const rest = t.split(/([^a-z0-9]+)/).filter((w) => !own.has(ROMAN[w] ?? w)).join("");
   if (JUNK.test(rest)) return false;
-  if (!PLATFORM_RE[platform].test(t)) return false;
+  // La console (ou une console compatible : un jeu Xbox One se joue sur Series, et inversement) doit être citée.
+  if (!RELATED[platform].some((p) => PLATFORM_RE[p].test(t))) return false;
   const have = new Set(words(l.title));
   if (!requiredWords(title).every((w) => have.has(w))) return false;
   // Suite numérotée absente du titre cherché (« Red Dead Redemption 2 » pour « Red Dead Redemption ») : écartée.
   const want = new Set(words(title));
   // La console est d'abord retirée du titre : le « 2 » de « Switch 2 » ou le « 4 » de « PS 4 » n'est pas une suite.
-  const noConsole = Object.values(PLATFORM_RE).reduce((acc, re) => acc.replace(new RegExp(re.source, "gi"), " "), l.title);
+  // Ni l'âge PEGI (« PEGI 3 ») ni un nombre de disques ou de joueurs (« 2 disques ») ne sont des numéros de suite.
+  const noConsole = Object.values(PLATFORM_RE)
+    // le X de « Series X » ou « One X » n'est pas un 10 romain : retiré avant la console elle-même
+    .reduce((acc, re) => acc.replace(new RegExp(re.source, "gi"), " "), l.title.replace(/\b(?:xbox\s*)?series\s*[xs](?:\s*[|/]\s*s)?\b|\bxbox\s*one\s*[xs]\b/gi, " "))
+    .replace(/\bpegi\s*\d+/gi, " ")
+    .replace(/\b\d+\s*(?:disques?|dvd|cd|blu-?ray|jeux|joueurs?|cartes?|cartouches?|manettes?)\b/gi, " ");
   const next = words(noConsole).find((w) => /^\d{1,2}$/.test(w) && !want.has(w) && Number(w) > 1 && Number(w) < 20);
   if (next) return false;
-  const isCollector = COLLECTOR.test(t);
+  const isCollector = COLLECTOR.test(rest); // « Mario Kart 8 Deluxe » n'est pas une édition premium
   return edition === "collector" ? isCollector : !isCollector;
 }
 

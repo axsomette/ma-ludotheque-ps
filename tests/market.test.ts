@@ -112,7 +112,25 @@ describe("nouvelles consoles", () => {
     expect(matches(L("Mario Kart World Switch 2 neuf", 60), "Mario Kart World", "switch", "standard")).toBe(false);
     expect(matches(L("Mario Kart 8 Deluxe Nintendo Switch", 40), "Mario Kart 8 Deluxe", "switch", "standard")).toBe(true);
     expect(matches(L("Halo 3 Xbox 360 complet", 8), "Halo 3", "x360", "standard")).toBe(true);
-    expect(matches(L("Forza Horizon 5 Xbox Series X", 30), "Forza Horizon 5", "xone", "standard")).toBe(false);
+    // Xbox One et Series sont compatibles : la même boîte se vend souvent « Xbox One / Series X ».
+    expect(matches(L("Forza Horizon 5 Xbox Series X", 30), "Forza Horizon 5", "xone", "standard")).toBe(true);
+    expect(matches(L("Forza Horizon 5 Xbox One", 30), "Forza Horizon 5", "xseries", "standard")).toBe(true);
+    expect(matches(L("Halo 3 Xbox One", 10), "Halo 3", "x360", "standard")).toBe(false);
     expect(matches(L("Carte eShop 50€ + Mario Kart World Switch 2", 50), "Mario Kart World", "switch2", "standard")).toBe(false);
+  });
+});
+
+describe("réglages après test sur de vraies annonces eBay", () => {
+  it("garde les bonnes annonces (carte du jeu, nombre de disques, PEGI)", () => {
+    expect(matches(L("Red Dead Redemption 2 – PS4 – Complet avec carte", 13), "Red Dead Redemption 2", "ps4", "standard")).toBe(true);
+    expect(matches(L("Final Fantasy VII Rebirth PS5 – VF – Complet 2 disques – TBE", 30), "Final Fantasy VII Rebirth", "ps5", "standard")).toBe(true);
+    expect(matches(L("Nintendo Mario Kart 8 Deluxe Switch PAL PEGI 3 multijoueur 2017", 35), "Mario Kart 8 Deluxe", "switch", "standard")).toBe(true);
+  });
+  it("écarte les services, consoles, objets déco et éditions premium", () => {
+    expect(matches(L("Elden Ring PS5 / 1,692,558,415 De Runes (level Max)", 19), "Elden Ring", "ps5", "standard")).toBe(false);
+    expect(matches(L("Nintendo Switch OLED - Bleu Néon + Mario Kart 8 Deluxe NEUF", 413), "Mario Kart 8 Deluxe", "switch", "standard")).toBe(false);
+    expect(matches(L("Décoration murale cartouche Nintendo Switch Géante Mario Kart 8 Deluxe", 19), "Mario Kart 8 Deluxe", "switch", "standard")).toBe(false);
+    expect(matches(L("FINAL FANTASY VII REBIRTH - EDITION DELUXE PS5 FR", 320), "Final Fantasy VII Rebirth", "ps5", "standard")).toBe(false);
+    expect(matches(L("Carte PSN 50€ + Final Fantasy VII Rebirth PS5", 50), "Final Fantasy VII Rebirth", "ps5", "standard")).toBe(false);
   });
 });
