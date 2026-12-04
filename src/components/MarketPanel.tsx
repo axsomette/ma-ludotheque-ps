@@ -59,7 +59,7 @@ export function MarketPanel({ game, onUpdate }: Props) {
     setError(null);
     const target = { ...game, ...next };
     try {
-      const r = await fetchMarket(target);
+      const r = await fetchMarket({ ...target, alt_titles: [game.alt_title] });
       setResult(r);
       onUpdate(await updateGame(game.id, { ...next, ...valuePatch(r) }));
     } catch (e) {

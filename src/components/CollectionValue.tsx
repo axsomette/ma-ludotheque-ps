@@ -33,7 +33,7 @@ export function CollectionValue({ games, onUpdated }: Props) {
       const g = todo[i];
       setProgress({ done: i, total: todo.length, title: g.title });
       try {
-        const r = await fetchMarket(g);
+        const r = await fetchMarket({ ...g, alt_titles: [g.alt_title] });
         onUpdated(await updateGame(g.id, valuePatch(r)));
         ok++;
       } catch (e) {

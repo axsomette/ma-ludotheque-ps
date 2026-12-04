@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { findDeals, type StoreDeal } from "../lib/deals";
 import { since } from "../lib/loans";
-import { euros, fetchMarket, MarketNotConfigured, priceChartingUrl, storeLinks, type Estimate, type MarketResult } from "../lib/market";
+import { euros, fetchMarket, MarketNotConfigured, priceChartingUrl, REGIONS, saveRegion, savedRegion, storeLinks, type Estimate, type MarketResult, type Region } from "../lib/market";
+import { BestOffers } from "./BestOffers";
 import { PLATFORMS } from "../lib/platforms";
 import type { CoverCandidate, Edition, Game, Platform } from "../lib/types";
-import { BuyOffers } from "./BuyOffers";
 import { IconClose } from "./icons";
 import { DiscSpinner } from "./Logo";
 import { Ps5Panel } from "./Ps5Panel";
@@ -38,6 +38,7 @@ function Price({ e }: { e: Estimate | null | undefined }) {
 /** Fiche d'achat d'un jeu trouvé depuis la barre de recherche : cote, meilleures offres, boutiques. */
 export function BuySheet({ candidate, platform, owned, onOpenOwned, onClose }: Props) {
   const [edition, setEdition] = useState<Edition>("standard");
+  const [region, setRegion] = useState<Region>(savedRegion);
   const [result, setResult] = useState<MarketResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [note, setNote] = useState<string | null>(null);
@@ -51,7 +52,7 @@ export function BuySheet({ candidate, platform, owned, onOpenOwned, onClose }: P
     let live = true;
     setBusy(true);
     setNote(null);
-    fetchMarket({ ...game, edition })
+    fetchMarket({ ...game, edition, region, alt_titles: [candidate.local_name] })
       .then((r) => live && setResult(r))
       .catch((e) => {
         if (!live) return;
@@ -63,7 +64,7 @@ export function BuySheet({ candidate, platform, owned, onOpenOwned, onClose }: P
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidate.igdb_id, candidate.name, platform, edition]);
+  }, [candidate.igdb_id, candidate.name, platform, edition, region]);
 
   // Prix repérés boutique par boutique (bons plans Dealabs), indépendants d'eBay.
   useEffect(() => {
@@ -108,10 +109,60 @@ export function BuySheet({ candidate, platform, owned, onOpenOwned, onClose }: P
           </div>
         </div>
 
-        <WishPanel candidate={candidate} platform={platform} owned={!!owned} currentBest={deals?.find((d) => !d.is_expired)?.price ?? null} />
+        {/* Version et édition cherchées : elles s'appliquent aux offres et à la cote. */}
+        <div className="buy-controls">
+          <div className="pp-family">
+            <span className="pp-label">Version</span>
+            <div className="segmented small-seg" role="radiogroup" aria-label="Version du jeu">
+              {REGIONS.map((r) => (
+                <button
+                  key={r.id}
+                  role="radio"
+                  aria-checked={region === r.id}
+                  className={region === r.id ? "on" : ""}
+                  title={r.hint}
+                  disabled={busy}
+                  onClick={() => {
+                    setRegion(r.id);
+                    saveRegion(r.id);
+                  }}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {(result?.collector_exists || edition === "collector") && (
+            <div className="pp-family">
+              <span className="pp-label">Édition</span>
+              <div className="segmented small-seg" role="radiogroup" aria-label="Édition">
+                {(["standard", "collector"] as Edition[]).map((e) => (
+                  <button key={e} role="radio" aria-checked={edition === e} className={edition === e ? "on" : ""} disabled={busy} onClick={() => setEdition(e)}>
+                    {e === "standard" ? "Classique" : "Collector"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {!noEbay && result?.source !== "dealabs" && (
+          <section className="photos market" aria-labelledby="buy-offers-title">
+            <h3 id="buy-offers-title">Meilleures offres eBay</h3>
+            {busy ? (
+              <p className="value-line muted" role="status">
+                <DiscSpinner size={18} /> Recherche des offres…
+              </p>
+            ) : note ? (
+              <p className="muted small">{note}</p>
+            ) : result?.picks ? (
+              <BestOffers picks={result.picks} />
+            ) : null}
+          </section>
+        )}
 
         <section className="photos market" aria-labelledby="buy-deals-title">
-          <h3 id="buy-deals-title">Prix par boutique</h3>
+          <h3 id="buy-deals-title">Promos en boutique</h3>
           {deals === null && !dealsError ? (
             <p className="value-line muted" role="status">
               <DiscSpinner size={18} /> Recherche des prix…
@@ -151,21 +202,11 @@ export function BuySheet({ candidate, platform, owned, onOpenOwned, onClose }: P
                 </span>
               ))}
           </p>
-          {result?.offers && <BuyOffers game={game} offers={result.offers} withStores={false} />}
         </section>
 
         {!noEbay && (
         <section className="photos market" aria-labelledby="buy-price-title">
           <h3 id="buy-price-title">Cote du moment</h3>
-          {(result?.collector_exists || edition === "collector") && (
-            <div className="segmented small-seg" role="radiogroup" aria-label="Édition">
-              {(["standard", "collector"] as Edition[]).map((e) => (
-                <button key={e} role="radio" aria-checked={edition === e} className={edition === e ? "on" : ""} disabled={busy} onClick={() => setEdition(e)}>
-                  {e === "standard" ? "Édition classique" : "Collector"}
-                </button>
-              ))}
-            </div>
-          )}
           {busy ? (
             <p className="value-line muted" role="status">
               <DiscSpinner size={18} /> Recherche des prix…
@@ -195,6 +236,8 @@ export function BuySheet({ candidate, platform, owned, onOpenOwned, onClose }: P
         </section>
         )}
 
+
+        <WishPanel candidate={candidate} platform={platform} owned={!!owned} currentBest={deals?.find((d) => !d.is_expired)?.price ?? null} />
 
         <Ps5Panel game={game} />
       </div>

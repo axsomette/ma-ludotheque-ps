@@ -134,3 +134,35 @@ describe("réglages après test sur de vraies annonces eBay", () => {
     expect(matches(L("Carte PSN 50€ + Final Fantasy VII Rebirth PS5", 50), "Final Fantasy VII Rebirth", "ps5", "standard")).toBe(false);
   });
 });
+
+import { buyPicks, conditionLabel, recommended, regionOk } from "../supabase/functions/market-price/market";
+
+describe("version, état et vendeur", () => {
+  it("version française, européenne ou toutes", () => {
+    expect(regionOk("Les Simpson Le Jeu PS3 PAL FR complet", "fr")).toBe(true);
+    expect(regionOk("The Simpsons Game PS3", "fr")).toBe(true); // sans mention : gardée
+    expect(regionOk("The Simpsons Game PS3 NTSC USA", "fr")).toBe(false);
+    expect(regionOk("The Simpsons Game PS3 PAL UK", "fr")).toBe(false);
+    expect(regionOk("The Simpsons Game PS3 PAL UK", "eu")).toBe(true);
+    expect(regionOk("Los Simpson : El videojuego PS3 PAL ESPAÑA", "fr")).toBe(false);
+    expect(regionOk("Los Simpson : El videojuego PS3 PAL ESPAÑA", "eu")).toBe(true);
+    expect(regionOk("Simpsons Game PS3 Japan import", "eu")).toBe(false);
+    expect(regionOk("Simpsons Game PS3 Japan import", "all")).toBe(true);
+  });
+  it("meilleure offre : moins chère, meilleur état et neuf, vendeurs recommandés seulement", () => {
+    const o = (title: string, price: number, conditionId: number, extra: Partial<Listing> = {}) => L(title, price, conditionId === 1000, { conditionId, ...extra });
+    const picks = buyPicks([
+      o("A", 9, 6000),
+      o("B", 12, 4000),
+      o("C", 25, 1000),
+      o("D", 5, 5000, { sellerFeedback: 80, sellerScore: 3 }), // vendeur non recommandé
+      o("E", 14, 2750, { sellerFeedback: 90, sellerScore: 10, topRated: true }), // Top Fiabilité
+    ]);
+    expect(picks.cheapest?.title).toBe("A");
+    expect(picks.bestCondition?.title).toBe("C");
+    expect(picks.bestNew?.title).toBe("C");
+    expect(picks.others.map((x) => x.title)).toEqual(["B", "E"]);
+    expect(conditionLabel({ conditionId: 4000 })).toBe("Très bon état");
+    expect(recommended(o("E", 1, 2750, { sellerFeedback: 50, sellerScore: 1, topRated: true }))).toBe(true);
+  });
+});

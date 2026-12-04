@@ -14,6 +14,37 @@ export interface Offer {
   seller: string | null;
   feedback: number | null;
   image: string | null;
+  /** État annoncé (« Neuf », « Très bon état »…). */
+  condition?: string;
+  /** Vendeur « Top Fiabilité » eBay. */
+  top_rated?: boolean;
+  recommended?: boolean;
+}
+
+export type Region = "fr" | "eu" | "all";
+
+export const REGIONS: Array<{ id: Region; label: string; hint: string }> = [
+  { id: "fr", label: "Version FR", hint: "PAL française (ou sans mention de langue)" },
+  { id: "eu", label: "Europe", hint: "PAL, toutes langues d'Europe" },
+  { id: "all", label: "Toutes", hint: "imports Japon / USA compris" },
+];
+
+const REGION_KEY = "ludotheque-region";
+/** Version préférée, retenue sur cet appareil. */
+export function savedRegion(): Region {
+  try {
+    const r = localStorage.getItem(REGION_KEY);
+    return r === "eu" || r === "all" ? r : "fr";
+  } catch {
+    return "fr";
+  }
+}
+export function saveRegion(r: Region) {
+  try {
+    localStorage.setItem(REGION_KEY, r);
+  } catch {
+    // préférence non retenue : sans gravité
+  }
 }
 
 export interface Estimate {
@@ -39,7 +70,12 @@ export interface MarketResult {
   checked_at: string;
   /** Origine de la cote : annonces eBay, ou estimation d'après les prix neufs repérés sur Dealabs. */
   source?: "ebay" | "dealabs";
+  region?: Region;
+  /** Meilleures offres eBay de vendeurs recommandés. */
+  picks?: { cheapest: Offer | null; best_condition: Offer | null; best_new: Offer | null; others: Offer[] };
 }
+
+type MarketQuery = Pick<Game, "title" | "platform"> & Partial<Pick<Game, "condition" | "edition">> & { alt_titles?: Array<string | null | undefined>; region?: Region };
 
 export class MarketNotConfigured extends Error {}
 
@@ -49,7 +85,7 @@ const DEALS_DAYS = 183;
  * Cote sans eBay : prix neufs repérés sur Dealabs pour ce jeu (6 derniers mois, promos terminées comprises),
  * après une recherche ciblée du jeu, puis décote d'occasion selon l'état. Aucun compte ni clé nécessaire.
  */
-async function dealsMarket(g: Pick<Game, "title" | "platform"> & Partial<Pick<Game, "condition" | "edition">>): Promise<MarketResult> {
+async function dealsMarket(g: MarketQuery): Promise<MarketResult> {
   const sb = supabase!;
   await sb.functions.invoke("sync-deals", { body: { q: g.title } }).catch(() => undefined);
   const edition = g.edition ?? "standard";
@@ -89,10 +125,17 @@ export const CONDITIONS: Array<{ id: Condition; label: string; hint: string }> =
 export const conditionOf = (g: Pick<Game, "condition">): Condition => g.condition ?? "cib";
 
 /** Cote et offres eBay France pour un jeu, selon son état et son édition (fonction market-price). */
-export async function fetchMarket(g: Pick<Game, "title" | "platform"> & Partial<Pick<Game, "condition" | "edition">>): Promise<MarketResult> {
+export async function fetchMarket(g: MarketQuery): Promise<MarketResult> {
   if (!supabase) throw new MarketNotConfigured("L'estimation des prix n'est pas disponible en mode démo.");
   const { data, error } = await supabase.functions.invoke<MarketResult>("market-price", {
-    body: { title: g.title, platform: g.platform, condition: conditionOf({ condition: g.condition ?? null }), edition: g.edition ?? "standard" },
+    body: {
+      title: g.title,
+      platform: g.platform,
+      condition: conditionOf({ condition: g.condition ?? null }),
+      edition: g.edition ?? "standard",
+      alt_titles: (g.alt_titles ?? []).filter(Boolean),
+      region: g.region ?? savedRegion(),
+    },
   });
   if (error) {
     const status = (error as { context?: Response }).context?.status;

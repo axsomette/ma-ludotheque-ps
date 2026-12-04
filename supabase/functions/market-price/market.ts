@@ -21,6 +21,72 @@ export interface Listing {
   sellerFeedback: number | null; // pourcentage d'avis positifs
   sellerScore: number | null; // nombre d'évaluations
   image: string | null;
+  /** État eBay (1000 neuf, 2750 comme neuf, 4000 très bon état…), null s'il est inconnu. */
+  conditionId?: number | null;
+  /** Vendeur « Top Fiabilité » eBay (livraison rapide, retours acceptés). */
+  topRated?: boolean;
+}
+
+/** Libellé français et rang (plus haut = meilleur état) des états eBay. */
+export const CONDITION_INFO: Record<number, { label: string; rank: number }> = {
+  1000: { label: "Neuf", rank: 7 },
+  1500: { label: "Neuf (autre)", rank: 6 },
+  1750: { label: "Neuf avec défauts", rank: 5 },
+  2000: { label: "Reconditionné", rank: 5 },
+  2010: { label: "Reconditionné", rank: 5 },
+  2750: { label: "Comme neuf", rank: 5 },
+  4000: { label: "Très bon état", rank: 4 },
+  3000: { label: "Occasion", rank: 3 },
+  5000: { label: "Bon état", rank: 3 },
+  6000: { label: "État correct", rank: 2 },
+};
+export const conditionRank = (l: Pick<Listing, "conditionId">) => CONDITION_INFO[l.conditionId ?? 0]?.rank ?? 3;
+export const conditionLabel = (l: Pick<Listing, "conditionId">) => CONDITION_INFO[l.conditionId ?? 0]?.label ?? "Occasion";
+
+export type Region = "fr" | "eu" | "all";
+
+// Versions hors Europe (import) et versions européennes dans une autre langue que le français.
+const IMPORT = /\b(ntsc|ntsc-?[uj]|jap|japon|japan|jpn|import(?:ation)?|usa|us version|version us|asia|asie|asian|chinese|chinois|hong ?kong|hk|korea|coree|r3|region 3|regions? free)\b/i;
+const OTHER_LANG = /\b(pal ?(?:uk|de|es|it|nl|ger|eng)|uk version|version (?:uk|anglaise|allemande|espagnole|italienne)|english version|import uk|deutsch|deutsche|deutschland|germany|allemagne|italien|italienne|italia|italy|italie|espagnol|espanol|espana|espagne|spain|tedesco|nederlands|portugal|portugues|uk|england|angleterre)\b/i;
+const FRENCH = /\b(pal ?fr|fr|fra|vf|francais|francaise|version francaise|en francais)\b/i;
+
+/**
+ * Version cherchée : « fr » (PAL français, ou sans mention), « eu » (PAL, toutes langues d'Europe), « all » (imports compris).
+ * Une annonce qui ne précise rien est gardée : sur eBay France, c'est presque toujours la version française.
+ */
+export function regionOk(title: string, region: Region): boolean {
+  if (region === "all") return true;
+  const t = flat(title);
+  if (IMPORT.test(t)) return false;
+  if (region === "fr" && OTHER_LANG.test(t) && !FRENCH.test(t)) return false;
+  return true;
+}
+
+/** Vendeur recommandé : « Top Fiabilité » eBay, ou au moins 98 % d'avis positifs sur 100 évaluations. */
+export const recommended = (l: Listing) => !!l.topRated || ((l.sellerFeedback ?? 0) >= 98 && (l.sellerScore ?? 0) >= 100);
+
+const total = (l: Listing) => l.price + (l.shipping ?? 0);
+
+export interface Picks {
+  /** La moins chère, port compris, d'un vendeur recommandé. */
+  cheapest: Listing | null;
+  /** Le meilleur état au meilleur prix (vendeur recommandé). */
+  bestCondition: Listing | null;
+  /** La moins chère en neuf (vendeur recommandé). */
+  bestNew: Listing | null;
+  /** Les autres offres de vendeurs recommandés, de la moins chère à la plus chère. */
+  others: Listing[];
+}
+
+/** Meilleures offres pour acheter : prix, état et vendeur réunis. */
+export function buyPicks(listings: Listing[], max = 8): Picks {
+  const ok = listings.filter(recommended).sort((a, b) => total(a) - total(b));
+  const cheapest = ok[0] ?? null;
+  const top = Math.max(0, ...ok.map(conditionRank));
+  const bestCondition = ok.find((l) => conditionRank(l) === top) ?? null;
+  const bestNew = ok.find((l) => l.isNew) ?? null;
+  const used = new Set([cheapest, bestCondition, bestNew].filter(Boolean));
+  return { cheapest, bestCondition, bestNew, others: ok.filter((l) => !used.has(l)).slice(0, max) };
 }
 
 export interface Estimate {
@@ -175,15 +241,18 @@ export function fromEbay(it: any): Listing | null {
   if (it?.price?.currency !== "EUR" || !Number.isFinite(price)) return null;
   const ship = it?.shippingOptions?.[0]?.shippingCost;
   const cond = String(it?.conditionId ?? "");
+  if (cond === "7000") return null; // « pour pièces » : jamais une offre ni une cote
   return {
     title: String(it?.title ?? ""),
     price,
     shipping: ship && ship.currency === "EUR" ? Number(ship.value) : null,
-    isNew: cond === "1000",
+    isNew: cond === "1000" || cond === "1500",
     url: String(it?.itemWebUrl ?? ""),
     seller: it?.seller?.username ?? null,
     sellerFeedback: it?.seller?.feedbackPercentage != null ? Number(it.seller.feedbackPercentage) : null,
     sellerScore: it?.seller?.feedbackScore != null ? Number(it.seller.feedbackScore) : null,
     image: it?.image?.imageUrl ?? null,
+    conditionId: cond ? Number(cond) : null,
+    topRated: it?.topRatedBuyingExperience === true,
   };
 }

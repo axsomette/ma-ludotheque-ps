@@ -206,7 +206,7 @@ export default function App() {
       const { url, screenshots } = await saveCover(c, pf);
       setWishOpen(null);
       await addNew({
-        title: c.name, platform: pf, igdb_id: c.igdb_id, cover_url: url, release_year: c.year, summary: c.summary,
+        title: c.name, alt_title: c.local_name ?? null, platform: pf, igdb_id: c.igdb_id, cover_url: url, release_year: c.year, summary: c.summary,
         publisher: c.publisher, genres: c.genres, pegi: c.pegi, screenshots, back_url: null, disc_url: null,
       });
       if (w) {

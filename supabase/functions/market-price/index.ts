@@ -47,7 +47,7 @@ async function underQuota(supabase: ReturnType<typeof createClient>, fn: string)
 }
 
 
-import { bestOffers, collectorExists, estimate, fromEbay, matches, type Condition, type Edition, type Listing, type Platform } from "./market.ts";
+import { bestOffers, buyPicks, collectorExists, conditionLabel, estimate, fromEbay, matches, recommended, regionOk, type Condition, type Edition, type Listing, type Platform, type Region } from "./market.ts";
 
 import { SEARCH_LABEL as PLATFORM_LABEL } from "../_shared/platforms.ts";
 const EBAY = "https://api.ebay.com";
@@ -114,18 +114,33 @@ Deno.serve(async (req) => {
     const platform = body.platform as Platform;
     const edition: Edition = body.edition === "collector" ? "collector" : "standard";
     const condition: Condition = ["loose", "cib", "new"].includes(body.condition) ? body.condition : "cib";
+    const region: Region = ["fr", "eu", "all"].includes(body.region) ? body.region : "fr";
+    // Autres titres du jeu (titre français d'IGDB : « Les Simpson : Le Jeu » pour « The Simpsons Game »).
+    const alts: string[] = (Array.isArray(body.alt_titles) ? body.alt_titles : [])
+      .filter((t: unknown): t is string => typeof t === "string" && !!t.trim())
+      .map((t: string) => t.trim().slice(0, 120))
+      .filter((t: string) => t.toLowerCase() !== title.toLowerCase())
+      .slice(0, 2);
     if (!title || !Object.hasOwn(PLATFORM_LABEL, String(platform))) return json(req, { error: "Titre ou plateforme invalide" }, 400);
 
-    // Une recherche large (titre + plateforme), puis le tri se fait ici : édition, état, pertinence.
-    const all = await search(`${title} ${PLATFORM_LABEL[platform]}`);
-    const mine = all.filter((l) => matches(l, title, platform, edition));
+    // Une recherche large par titre (titre + plateforme), puis le tri se fait ici : version, édition, état, pertinence.
+    const found = (await Promise.all([title, ...alts].map((t) => search(`${t} ${PLATFORM_LABEL[platform]}`).catch(() => [] as Listing[])))).flat();
+    const all = [...new Map(found.map((l) => [l.url, l])).values()].filter((l) => regionOk(l.title, region));
+    const titles = [title, ...alts];
+    const fits = (l: Listing, ed: Edition) => titles.some((t) => matches(l, t, platform, ed));
+    const mine = all.filter((l) => fits(l, edition));
     const est = estimate(mine, condition);
     // Les deux éditions côte à côte (classique et collector), pour comparer.
-    const std = edition === "standard" ? mine : all.filter((l) => matches(l, title, platform, "standard"));
-    const col = edition === "collector" ? mine : all.filter((l) => matches(l, title, platform, "collector"));
+    const std = edition === "standard" ? mine : all.filter((l) => fits(l, "standard"));
+    const col = edition === "collector" ? mine : all.filter((l) => fits(l, "collector"));
     const three = (ls: Listing[]) => ({ new: estimate(ls, "new"), cib: estimate(ls, "cib"), loose: estimate(ls, "loose") });
 
-    const pick = (l: Listing) => ({ title: l.title, price: l.price, shipping: l.shipping, url: l.url, seller: l.seller, feedback: l.sellerFeedback, image: l.image });
+    const pick = (l: Listing) => ({
+      title: l.title, price: l.price, shipping: l.shipping, url: l.url, seller: l.seller, feedback: l.sellerFeedback, image: l.image,
+      condition: conditionLabel(l), top_rated: !!l.topRated, recommended: recommended(l),
+    });
+    const p = buyPicks(mine);
+    const one = (l: Listing | null) => (l ? pick(l) : null);
     return json(req, {
       estimate: est,
       // Les trois cotes (pour acheter : neuf, complet d'occasion, disque seul).
@@ -133,7 +148,9 @@ Deno.serve(async (req) => {
       editions: { standard: three(std), collector: col.length >= 2 ? three(col) : null },
       condition,
       edition,
-      collector_exists: edition === "collector" || collectorExists(all, title, platform),
+      collector_exists: edition === "collector" || col.length >= 2 || collectorExists(all, title, platform),
+      region,
+      picks: { cheapest: one(p.cheapest), best_condition: one(p.bestCondition), best_new: one(p.bestNew), others: p.others.map(pick) },
       offers: { new: bestOffers(mine, true).map(pick), used: bestOffers(mine, false).map(pick) },
       listings: mine.length,
       checked_at: new Date().toISOString(),

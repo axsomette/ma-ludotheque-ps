@@ -115,6 +115,7 @@ export function AddGame({ onClose, onAdd, existing, onOpenExisting }: Props) {
       const { url, screenshots } = await saveCover(c, platform);
       await onAdd({
         title: c.name,
+        alt_title: c.local_name ?? null,
         platform,
         igdb_id: c.igdb_id,
         cover_url: url,

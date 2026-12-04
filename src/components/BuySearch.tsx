@@ -4,7 +4,6 @@ import { findDuplicate } from "../lib/duplicates";
 import { PLATFORMS } from "../lib/platforms";
 import type { CoverCandidate, Game, Platform } from "../lib/types";
 import { BuySheet } from "./BuySheet";
-import { IconSearch } from "./icons";
 import { DiscSpinner } from "./Logo";
 import { PlatformPicker } from "./PlatformPicker";
 
@@ -27,20 +26,33 @@ export function BuySearch({ query, games, initialPlatform, onOpenOwned }: Props)
 
   useEffect(() => setPlatform(initialPlatform), [initialPlatform]);
 
-  async function run(pf = platform) {
-    if (!q) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setResults(await searchCovers(q, pf));
-      setSearched(q);
-    } catch (e) {
-      setError((e as Error).message);
-      setResults(null);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // Recherche automatique : 0,8 s après la dernière frappe (3 lettres au moins), et à chaque changement de console.
+  useEffect(() => {
+    if (q.length < 3) return;
+    let live = true;
+    const t = window.setTimeout(async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        const r = await searchCovers(q, platform);
+        if (live) {
+          setResults(r);
+          setSearched(q);
+        }
+      } catch (e) {
+        if (live) {
+          setError((e as Error).message);
+          setResults(null);
+        }
+      } finally {
+        if (live) setBusy(false);
+      }
+    }, 800);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [q, platform]);
 
   if (!q) return null;
   const stale = results && searched !== q;
@@ -51,18 +63,14 @@ export function BuySearch({ query, games, initialPlatform, onOpenOwned }: Props)
         Acheter « {q} » au meilleur prix
       </h2>
       <div className="buy-search-row">
-        <PlatformPicker
-          value={platform}
-          onChange={(pf) => {
-            setPlatform(pf);
-            if (results) void run(pf);
-          }}
-        />
-        <button className="btn primary" onClick={() => void run()} disabled={busy}>
-          {busy ? <DiscSpinner size={20} /> : <IconSearch />}
-          {results && !stale ? "Relancer" : "Chercher les prix"}
-        </button>
+        <PlatformPicker value={platform} onChange={setPlatform} />
       </div>
+      {(busy || stale) && q.length >= 3 && (
+        <p className="value-line muted small" role="status">
+          <DiscSpinner size={18} /> Recherche de « {q} » sur {PLATFORMS[platform].label}…
+        </p>
+      )}
+      {q.length < 3 && <p className="muted small">Tape au moins 3 lettres pour chercher le jeu.</p>}
       {error && (
         <p className="error" role="alert">
           {error}
